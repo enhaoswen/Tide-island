@@ -196,6 +196,16 @@ PagePanel {
                         humidity: "64%"
                         hasBattery: true
                         batteryPercent: 86
+                        sunrise: "06:21 AM"
+                        sunset: "05:58 PM"
+                        cpuUsage: 0.18
+                        memoryUsage: 0.46
+                        storageUsage: 0.62
+                        forecast: [
+                            {dayLabel: "Today", maxTemp: 26, minTemp: 19, weatherType: "partly_cloudy"},
+                            {dayLabel: "Tomorrow", maxTemp: 24, minTemp: 18, weatherType: "rain"},
+                            {dayLabel: "Mon", maxTemp: 27, minTemp: 20, weatherType: "sunny"}
+                        ]
                     }
                 }
 
@@ -209,7 +219,7 @@ PagePanel {
                         anchors.right: previewActions.left
                         anchors.rightMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Music and weather use example data."
+                        text: "Music, weather and gauges use example data."
                         wrapMode: Text.Wrap
                         color: Theme.subtleTextColor
                         font.family: Theme.textFontFamily
@@ -255,8 +265,10 @@ PagePanel {
                         {key: "profile", label: "User information"},
                         {key: "clock", label: "Time and date"},
                         {key: "password", label: "Password"},
+                        {key: "system", label: "Glances"},
                         {key: "weather", label: "Weather"},
-                        {key: "music", label: "Music player"}
+                        {key: "calendar", label: "Calendar"},
+                        {key: "music", label: "Now playing"}
                     ]
 
                     PositionRow {
@@ -490,9 +502,29 @@ PagePanel {
                 }
 
                 ToggleRow {
-                    title: "Current weather"
-                    hint: "Uses the location and units in General → Weather"
+                    title: "Weather"
+                    hint: "Current conditions and a three-day forecast. Uses the location and units in General → Weather."
                     settingKey: "showWeather"
+                }
+
+                SplitLine {
+                    width: parent.width
+                }
+
+                ToggleRow {
+                    title: "Calendar"
+                    hint: "This month, with today marked"
+                    settingKey: "showCalendar"
+                }
+
+                SplitLine {
+                    width: parent.width
+                }
+
+                ToggleRow {
+                    title: "Glances"
+                    hint: "Next sunrise or sunset, and CPU, memory, disk and battery gauges"
+                    settingKey: "showSystem"
                 }
 
                 SplitLine {

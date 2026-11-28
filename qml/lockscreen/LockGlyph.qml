@@ -36,6 +36,9 @@ Image {
             power: '<path d="M12 3.5V12"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/>',
             restart: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.6h-4.6"/>',
             sleep: '<path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z"/>',
+            sunrise: '<path d="M4 18.5h16M7.5 18.5a4.5 4.5 0 0 1 9 0M12 4.5v5m-3-2.5 3-2.5 3 2.5M4.6 11.6l1.3 1.3m13.5-1.3-1.3 1.3"/>',
+            sunset: '<path d="M4 18.5h16M7.5 18.5a4.5 4.5 0 0 1 9 0M12 4.5v5m-3-2.5 3 2.5 3-2.5M4.6 11.6l1.3 1.3m13.5-1.3-1.3 1.3"/>',
+            location: '<path d="M20.5 3.5 3.5 10.6l7.4 2.5 2.5 7.4Z"/>',
             spinner: '<path d="M12 3a9 9 0 1 1-9 9"/>'
         };
         return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="'

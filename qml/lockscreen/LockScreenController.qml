@@ -98,6 +98,9 @@ Scope {
             }
         }
     }
+    // System gauges sample only while the lock is up and the widget is enabled.
+    readonly property bool statsWanted: sessionLock.locked && (UserConfig.lockScreen.showSystem ?? true)
+    onStatsWantedChanged: SystemStats.setClientActive("lock-screen", statsWanted, statsWanted)
     Loader {
         id: mediaLoader
         active: sessionLock.locked
@@ -174,6 +177,12 @@ Scope {
                 weatherRange: weatherReady ? weather.rangeString : ""
                 feelsLike: weatherReady ? weather.feelsLikeString : "--"
                 humidity: weatherReady ? weather.humidity + "%" : "--"
+                forecast: weatherReady ? weather.forecast : []
+                sunrise: weatherReady ? weather.sunrise : ""
+                sunset: weatherReady ? weather.sunset : ""
+                cpuUsage: SystemStats.statsError === "" ? SystemStats.cpuUsage : -1
+                memoryUsage: SystemStats.statsError === "" ? SystemStats.ramUsage : -1
+                storageUsage: SystemStats.storageError === "" && SystemStats.storageUsage >= 0 ? SystemStats.storageUsage / 100 : -1
                 hasBattery: SysBackend.batteryStatus !== "" && SysBackend.batteryStatus !== "Unknown" && SysBackend.batteryStatus !== "Not present"
                 batteryPercent: SysBackend.batteryCapacity
                 charging: SysBackend.batteryStatus === "Charging" || SysBackend.batteryStatus === "Full"

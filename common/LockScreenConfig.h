@@ -15,10 +15,11 @@ inline QVariantMap normalized(const QJsonObject &input = {})
         {"showTrackInfo", true}, {"showAlbumArt", true},
         {"showBattery", true}, {"showSeconds", false}, {"use24Hour", true},
         {"showPowerActions", true}, {"idleDim", true},
+        {"showSystem", true}, {"showCalendar", true},
         {"customLayoutEnabled", false},
         {"displayName", ""}, {"avatarPath", ""}, {"wallpaperPath", ""},
         {"message", ""}, {"layout", "dashboard"},
-        {"blur", 48}, {"dim", 32}, {"cardOpacity", 82}, {"radius", 28}
+        {"blur", 0}, {"dim", 12}, {"cardOpacity", 82}, {"radius", 28}
     };
     for (auto it = values.begin(); it != values.end(); ++it) {
         const auto value = input.value(it.key());
@@ -34,7 +35,7 @@ inline QVariantMap normalized(const QJsonObject &input = {})
     values["layout"] = "dashboard";
     QVariantMap positions;
     const QJsonObject configuredPositions = input.value("positions").toObject();
-    for (const char *key : {"profile", "clock", "password", "weather", "music"}) {
+    for (const char *key : {"profile", "clock", "password", "weather", "music", "system", "calendar"}) {
         const auto point = configuredPositions.value(QLatin1String(key)).toObject();
         const auto x = point.value("x");
         const auto y = point.value("y");

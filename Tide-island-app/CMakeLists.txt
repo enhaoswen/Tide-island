@@ -66,6 +66,8 @@ set(LOCK_SCREEN_VIEW_FILES
     ../qml/lockscreen/LockAction.qml
     ../qml/lockscreen/LockScreenTransition.qml
     ../qml/lockscreen/LockLayoutHandle.qml
+    ../qml/lockscreen/LockGauge.qml
+    ../qml/lockscreen/LockCalendar.qml
 )
 foreach(lock_file IN LISTS LOCK_SCREEN_VIEW_FILES)
     get_filename_component(lock_name "${lock_file}" NAME)

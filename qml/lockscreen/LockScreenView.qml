@@ -57,6 +57,14 @@ Item {
     property string weatherType: "sunny"
     property string feelsLike: "--"
     property string humidity: "--"
+    // [{dayLabel, maxTemp, minTemp, weatherType}], today first.
+    property var forecast: []
+    property string sunrise: ""
+    property string sunset: ""
+    // 0..1, or below zero while unknown.
+    property real cpuUsage: -1
+    property real memoryUsage: -1
+    property real storageUsage: -1
     property bool hasBattery: false
     property int batteryPercent: 0
     property bool charging: false
@@ -83,13 +91,23 @@ Item {
     readonly property bool showDate: option("showDate", true)
     readonly property bool showAvatar: option("showAvatar", true)
     readonly property bool showName: option("showName", true)
-    readonly property real clockHeight: (showClock ? 164 : 0) + (showDate ? 30 : 0)
-    readonly property real profileHeight: (showAvatar ? 88 : 0) + (showName ? 30 : 0) + (showAvatar && showName ? 12 : 0)
-    readonly property real passwordHeight: 46
-    readonly property real topLine: Math.max(56, stageHeight * 0.1)
-    readonly property real weatherY: clockHeight > 0 ? topLine + clockHeight + 2 : topLine
-    readonly property real musicY: (option("showWeather", true) ? weatherY + weatherCard.height : weatherY) + 26
-    readonly property real passwordY: stageHeight - Math.max(118, stageHeight * 0.15) - passwordHeight
+    readonly property bool showWeather: option("showWeather", true)
+    readonly property bool showSystem: option("showSystem", true)
+    readonly property bool showCalendar: option("showCalendar", true)
+
+    // Landscape composition: time and glanceable widgets in a left column, sign-in at
+    // the bottom center, now playing at the bottom left. Wallpapers that are dark on the
+    // left and light on the right (a common layered style) keep text on the dark side.
+    readonly property real sideMargin: Math.max(64, Math.min(140, stageWidth * 0.065))
+    readonly property real topLine: Math.max(56, stageHeight * 0.085)
+    readonly property real clockHeight: (showClock ? 150 : 0) + (showDate ? 30 : 0)
+    readonly property real profileHeight: (showAvatar ? 64 : 0) + (showName ? 24 : 0) + (showAvatar && showName ? 10 : 0)
+    readonly property real passwordHeight: 40
+    readonly property real systemY: topLine + clockHeight + (clockHeight > 0 ? 20 : 0)
+    readonly property real widgetsY: systemY + (showSystem ? systemCard.height + 28 : 0)
+    readonly property real bottomLine: stageHeight - Math.max(64, stageHeight * 0.085)
+    readonly property real passwordY: bottomLine - passwordHeight
+    readonly property real widgetRadius: Math.min(corner, 24)
 
     // Idle dimming leaves only the time on screen; any input restores the rest.
     property bool idle: false
@@ -139,7 +157,15 @@ Item {
         return Qt.point((centerX - body.x) / factor - cardWidth / 2, (centerY - body.y) / factor - cardHeight / 2);
     }
     function widgetPosition(key) {
-        const cards = {profile: profileCard, clock: clockCard, password: passwordCard, weather: weatherCard, music: musicCard};
+        const cards = {
+            profile: profileCard,
+            clock: clockCard,
+            password: passwordCard,
+            weather: weatherCard,
+            music: musicCard,
+            system: systemCard,
+            calendar: calendarCard
+        };
         const card = cards[key];
         if (!card)
             return Qt.point(0.5, 0.5);
@@ -219,6 +245,40 @@ Item {
         default:
             return "cloud";
         }
+    }
+    function forecastDay(index) {
+        return forecast && forecast.length > index ? forecast[index] : null;
+    }
+    function highLow() {
+        const today = forecastDay(0);
+        if (today && isFinite(today.maxTemp) && isFinite(today.minTemp))
+            return "H:" + Math.round(today.maxTemp) + "°  L:" + Math.round(today.minTemp) + "°";
+        const parts = weatherRange.split("/").map(part => part.trim());
+        return parts.length === 2 ? "H:" + parts[0] + "  L:" + parts[1] : "";
+    }
+    // wttr.in reports "06:12 AM"; returns minutes after midnight, or -1.
+    function minutesOf(clock) {
+        const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(clock).trim());
+        if (!match)
+            return -1;
+        let hours = parseInt(match[1], 10) % (match[3] ? 12 : 24);
+        if (match[3] && match[3].toUpperCase() === "PM")
+            hours += 12;
+        return hours * 60 + parseInt(match[2], 10);
+    }
+    function formatMinutes(minutes) {
+        const hours = Math.floor(minutes / 60);
+        if (option("use24Hour", true))
+            return pad(hours) + ":" + pad(minutes % 60);
+        return (hours % 12 || 12) + ":" + pad(minutes % 60) + (hours < 12 ? " AM" : " PM");
+    }
+    readonly property int sunriseMinutes: minutesOf(sunrise)
+    readonly property int sunsetMinutes: minutesOf(sunset)
+    readonly property bool hasSunTimes: weatherReady && sunriseMinutes >= 0 && sunsetMinutes >= 0
+    // Show whichever comes next: sunset during the day, sunrise otherwise.
+    readonly property bool nextIsSunset: {
+        const minutes = now.getHours() * 60 + now.getMinutes();
+        return minutes >= sunriseMinutes && minutes < sunsetMinutes;
     }
     function initials(name) {
         const parts = String(name).trim().split(/\s+/).filter(part => part.length > 0);
@@ -361,15 +421,15 @@ Item {
                     duration: 180
                 }
             }
-            blurEnabled: root.option("blur", 48) > 0
-            blur: Math.min(1, root.option("blur", 48) / 100 + (1 - root.backgroundReveal) * 0.2) * (1 - root.departure)
+            blurEnabled: root.option("blur", 0) > 0
+            blur: Math.min(1, root.option("blur", 0) / 100 + (1 - root.backgroundReveal) * 0.2) * (1 - root.departure)
             blurMax: 64
             saturation: 0.08 * (1 - root.departure)
             autoPaddingEnabled: false
         }
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0.02, 0.03, 0.035, Math.min(0.9, root.option("dim", 32) / 100 + 0.28 * root.quietness) * (1 - root.departure))
+            color: Qt.rgba(0.02, 0.03, 0.035, Math.min(0.9, root.option("dim", 12) / 100 + 0.28 * root.quietness) * (1 - root.departure))
         }
         // Soft scrims behind the clock and the sign-in area keep text legible on bright wallpapers.
         Rectangle {
@@ -378,19 +438,19 @@ Item {
             gradient: Gradient {
                 GradientStop {
                     position: 0
-                    color: Qt.rgba(0, 0, 0, 0.22)
+                    color: Qt.rgba(0, 0, 0, 0.14)
                 }
                 GradientStop {
-                    position: 0.38
+                    position: 0.3
                     color: Qt.rgba(0, 0, 0, 0)
                 }
                 GradientStop {
-                    position: 0.66
+                    position: 0.72
                     color: Qt.rgba(0, 0, 0, 0)
                 }
                 GradientStop {
                     position: 1
-                    color: Qt.rgba(0, 0, 0, 0.32)
+                    color: Qt.rgba(0, 0, 0, 0.22)
                 }
             }
         }
@@ -429,13 +489,13 @@ Item {
         scale: root.sceneScale
         transformOrigin: Item.TopLeft
 
-        // ── Time and date ───────────────────────────────────────────────
+        // ── Date and time ───────────────────────────────────────────────
         LockCard {
             id: clockCard
             styleTokens: root.styleTokens
             objectName: "clockCard"
             z: root.movingWidget === "clock" ? 10 : 0
-            readonly property point layoutPosition: root.positionFor("clock", (body.width - width) / 2, root.topLine, width, height)
+            readonly property point layoutPosition: root.positionFor("clock", root.sideMargin, root.topLine, width, height)
             x: layoutPosition.x
             y: layoutPosition.y
             LockLayoutHandle {
@@ -446,60 +506,88 @@ Item {
             entrance: root.entrance
             departure: root.departure
             offsetY: root.quietness * root.quietClockShift
-            width: 640
+            width: 560
             height: root.clockHeight
             visible: root.clockHeight > 0 && opacity > 0.001
-            radius: root.corner
+            radius: 16
             surfaceOpacity: 0
 
             Column {
-                id: clockColumn
                 width: parent.width
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     shadowEnabled: true
                     shadowColor: "#000000"
-                    shadowOpacity: 0.32
-                    shadowBlur: 0.9
-                    shadowVerticalOffset: 2
+                    shadowOpacity: 0.22
+                    shadowBlur: 0.8
+                    shadowVerticalOffset: 1
                 }
 
-                Text {
+                // The date line also carries current conditions, the way an inline
+                // complication sits above the time.
+                Row {
                     objectName: "clockDate"
-                    width: parent.width
                     height: 30
+                    spacing: 10
                     visible: root.showDate
-                    text: Qt.formatDate(root.now, "dddd, d MMMM")
-                    color: root.foreground
-                    opacity: 0.92
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.family: root.textFont
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 0.2
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Qt.formatDate(root.now, "dddd, d MMMM")
+                        color: root.foreground
+                        opacity: 0.9
+                        font.family: root.textFont
+                        font.pixelSize: 20
+                        font.weight: Font.DemiBold
+                    }
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.showWeather && root.weatherReady
+                        spacing: 5
+                        LockGlyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 19
+                            height: 19
+                            stroke: 2
+                            name: root.weatherGlyph(root.weatherType)
+                            ink: root.foreground
+                            opacity: 0.9
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.temperature.replace(/[CF]$/, "")
+                            color: root.foreground
+                            opacity: 0.9
+                            font.family: root.textFont
+                            font.pixelSize: 20
+                            font.weight: Font.DemiBold
+                            font.features: {
+                                "tnum": 1
+                            }
+                        }
+                    }
                 }
                 Item {
                     objectName: "clockText"
                     width: parent.width
-                    height: 164
+                    height: 150
                     visible: root.showClock
                     Accessible.name: root.formattedTime()
 
                     Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        // Digits carry side bearing; pull them back to the date's edge.
+                        x: -5
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: -4
-                        spacing: 6
+                        anchors.verticalCenterOffset: -2
+                        spacing: 8
 
                         Text {
                             id: mainTime
                             text: root.clockHours() + ":" + root.pad(root.now.getMinutes())
                             color: root.foreground
                             font.family: root.timeFont
-                            font.pixelSize: 164
-                            font.weight: Font.DemiBold
-                            font.letterSpacing: -5
+                            font.pixelSize: 150
+                            font.weight: Font.Bold
+                            font.letterSpacing: -4
                             font.features: {
                                 "tnum": 1
                             }
@@ -513,20 +601,20 @@ Item {
                                 visible: !root.option("use24Hour", true)
                                 text: root.now.getHours() < 12 ? "AM" : "PM"
                                 color: root.foreground
-                                opacity: 0.78
+                                opacity: 0.75
                                 font.family: root.textFont
-                                font.pixelSize: 22
-                                font.weight: Font.DemiBold
-                                font.letterSpacing: 1
+                                font.pixelSize: 20
+                                font.weight: Font.Bold
+                                font.letterSpacing: 0.5
                             }
                             Text {
                                 visible: root.option("showSeconds", false)
                                 text: root.pad(root.now.getSeconds())
                                 color: root.foreground
-                                opacity: 0.6
+                                opacity: 0.55
                                 font.family: root.timeFont
-                                font.pixelSize: 30
-                                font.weight: Font.Medium
+                                font.pixelSize: 28
+                                font.weight: Font.DemiBold
                                 font.features: {
                                     "tnum": 1
                                 }
@@ -537,13 +625,124 @@ Item {
             }
         }
 
+        // ── Glances: next sun event and system gauges ───────────────────
+        LockCard {
+            id: systemCard
+            styleTokens: root.styleTokens
+            objectName: "systemCard"
+            z: root.movingWidget === "system" ? 10 : 0
+            readonly property point layoutPosition: root.positionFor("system", root.sideMargin, root.systemY, width, height)
+            x: layoutPosition.x
+            y: layoutPosition.y
+            LockLayoutHandle {
+                editor: root
+                widgetKey: "system"
+                label: "Glances"
+            }
+            entrance: root.entrance
+            departure: root.departure
+            fade: root.chromeFade
+            stagger: 0.05
+            width: Math.max(64, glanceRow.implicitWidth)
+            height: 64
+            visible: root.showSystem && opacity > 0.001
+            radius: 32
+            surfaceOpacity: 0
+
+            Row {
+                id: glanceRow
+                spacing: 14
+
+                Item {
+                    objectName: "sunGlance"
+                    width: 124
+                    height: 64
+                    visible: root.hasSunTimes
+                    Accessible.name: (root.nextIsSunset ? "Sunset " : "Sunrise ") + sunValue.text
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+                        Row {
+                            spacing: 5
+                            LockGlyph {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 15
+                                height: 15
+                                stroke: 2
+                                name: root.nextIsSunset ? "sunset" : "sunrise"
+                                ink: root.foreground
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.nextIsSunset ? "SUNSET" : "SUNRISE"
+                                color: root.foreground
+                                opacity: 0.72
+                                font.family: root.textFont
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                font.letterSpacing: 0.6
+                            }
+                        }
+                        Text {
+                            id: sunValue
+                            text: root.formatMinutes(root.nextIsSunset ? root.sunsetMinutes : root.sunriseMinutes)
+                            color: root.foreground
+                            font.family: root.textFont
+                            font.pixelSize: 22
+                            font.weight: Font.DemiBold
+                            font.features: {
+                                "tnum": 1
+                            }
+                        }
+                        Text {
+                            text: (root.nextIsSunset ? "Sunrise " : "Sunset ") + root.formatMinutes(root.nextIsSunset ? root.sunriseMinutes : root.sunsetMinutes)
+                            color: root.foreground
+                            opacity: 0.6
+                            font.family: root.textFont
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                    }
+                }
+                LockGauge {
+                    objectName: "cpuGauge"
+                    value: root.cpuUsage
+                    label: "CPU"
+                    ink: root.foreground
+                    fontFamily: root.textFont
+                }
+                LockGauge {
+                    objectName: "memoryGauge"
+                    value: root.memoryUsage
+                    label: "RAM"
+                    ink: root.foreground
+                    fontFamily: root.textFont
+                }
+                LockGauge {
+                    objectName: "storageGauge"
+                    value: root.storageUsage
+                    label: "DISK"
+                    ink: root.foreground
+                    fontFamily: root.textFont
+                }
+                LockGauge {
+                    objectName: "batteryGauge"
+                    visible: root.hasBattery
+                    value: root.batteryPercent / 100
+                    label: root.charging ? "CHG" : "BAT"
+                    ink: !root.charging && root.batteryPercent <= 15 ? root.errorColor : root.foreground
+                    fontFamily: root.textFont
+                }
+            }
+        }
+
         // ── Weather ─────────────────────────────────────────────────────
         LockCard {
             id: weatherCard
             styleTokens: root.styleTokens
             objectName: "weatherCard"
             z: root.movingWidget === "weather" ? 10 : 0
-            readonly property point layoutPosition: root.positionFor("weather", (body.width - width) / 2, root.weatherY, width, height)
+            readonly property point layoutPosition: root.positionFor("weather", root.sideMargin, root.widgetsY, width, height)
             x: layoutPosition.x
             y: layoutPosition.y
             LockLayoutHandle {
@@ -554,66 +753,141 @@ Item {
             entrance: root.entrance
             departure: root.departure
             fade: root.chromeFade
-            stagger: 0.06
-            width: Math.min(560, weatherRow.implicitWidth + 32)
-            height: 40
-            visible: root.option("showWeather", true) && opacity > 0.001
-            radius: height / 2
-            surfaceOpacity: 0
+            stagger: 0.09
+            width: 340
+            height: 164
+            visible: root.showWeather && opacity > 0.001
+            radius: root.widgetRadius
+            surfaceColor: root.surface
+            surfaceOpacity: root.cardAlpha
 
-            Row {
-                id: weatherRow
-                anchors.centerIn: parent
-                spacing: 10
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowColor: "#000000"
-                    shadowOpacity: 0.3
-                    shadowBlur: 0.7
-                    shadowVerticalOffset: 1
-                }
-
-                LockGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 22
-                    height: 22
-                    name: root.weatherGlyph(root.weatherType)
-                    ink: root.foreground
-                    opacity: root.weatherReady ? 1 : 0.6
-                }
+            Column {
+                x: 18
+                y: 15
+                width: 150
+                visible: root.weatherReady
                 Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.weatherReady
-                    text: root.temperature
+                    width: parent.width
+                    text: root.weatherLocation
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
                     color: root.foreground
                     font.family: root.textFont
-                    font.pixelSize: 19
+                    font.pixelSize: 13
                     font.weight: Font.DemiBold
+                }
+                Text {
+                    text: root.temperature.replace(/[CF]$/, "")
+                    color: root.foreground
+                    font.family: root.textFont
+                    font.pixelSize: 46
+                    font.weight: Font.Normal
+                    font.letterSpacing: -1
                     font.features: {
                         "tnum": 1
                     }
                 }
+                Item {
+                    width: 1
+                    height: 12
+                }
+                LockGlyph {
+                    width: 18
+                    height: 18
+                    stroke: 2
+                    name: root.weatherGlyph(root.weatherType)
+                    ink: root.foreground
+                }
                 Text {
-                    id: weatherDetail
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, 440)
-                    elide: Text.ElideRight
+                    topPadding: 3
+                    width: parent.width
+                    text: root.weatherCondition + (root.weatherStale ? " · cached" : "")
                     textFormat: Text.PlainText
-                    text: {
-                        if (!root.weatherReady)
-                            return root.weatherCondition;
-                        const parts = [root.weatherCondition];
-                        if (root.weatherRange)
-                            parts.push(root.weatherRange);
-                        if (root.weatherStale)
-                            parts.push("cached");
-                        return parts.filter(part => part).join("   ·   ");
-                    }
+                    elide: Text.ElideRight
                     color: root.foreground
-                    opacity: 0.78
                     font.family: root.textFont
-                    font.pixelSize: 16
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    text: root.highLow()
+                    visible: text.length > 0
+                    color: root.foreground
+                    opacity: 0.7
+                    font.family: root.textFont
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                }
+            }
+            Column {
+                anchors.right: parent.right
+                anchors.rightMargin: 18
+                anchors.verticalCenter: parent.verticalCenter
+                width: 140
+                spacing: 4
+                visible: root.weatherReady && root.forecast.length > 0
+                Repeater {
+                    model: Math.min(3, root.forecast.length)
+                    Item {
+                        id: forecastRow
+                        required property int index
+                        readonly property var day: root.forecastDay(index)
+                        width: parent.width
+                        height: 32
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 58
+                            elide: Text.ElideRight
+                            text: forecastRow.index === 0 ? "Today" : forecastRow.index === 1 ? "Tmrw" : (forecastRow.day ? forecastRow.day.dayLabel : "")
+                            color: root.foreground
+                            font.family: root.textFont
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+                        LockGlyph {
+                            x: 60
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 17
+                            height: 17
+                            stroke: 2
+                            name: root.weatherGlyph(forecastRow.day ? forecastRow.day.weatherType : "cloudy")
+                            ink: root.foreground
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.StyledText
+                            text: forecastRow.day ? Math.round(forecastRow.day.maxTemp) + "°&nbsp;&nbsp;<font color=\"" + Qt.alpha(root.foreground, 0.5) + "\">" + Math.round(forecastRow.day.minTemp) + "°</font>" : ""
+                            color: root.foreground
+                            font.family: root.textFont
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            font.features: {
+                                "tnum": 1
+                            }
+                        }
+                    }
+                }
+            }
+            Column {
+                anchors.centerIn: parent
+                spacing: 8
+                visible: !root.weatherReady
+                LockGlyph {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 26
+                    height: 26
+                    name: "cloud"
+                    ink: root.foreground
+                    opacity: 0.55
+                }
+                Text {
+                    text: root.weatherCondition
+                    textFormat: Text.PlainText
+                    color: root.foreground
+                    opacity: 0.6
+                    font.family: root.textFont
+                    font.pixelSize: 13
                     font.weight: Font.Medium
                 }
             }
@@ -622,7 +896,43 @@ Item {
             }
             ToolTip.visible: weatherHover.hovered && root.weatherReady && !root.layoutEditing
             ToolTip.delay: 500
-            ToolTip.text: root.weatherLocation + " · Feels like " + root.feelsLike + " · " + root.humidity + " humidity"
+            ToolTip.text: "Feels like " + root.feelsLike + " · " + root.humidity + " humidity"
+        }
+
+        // ── Calendar ────────────────────────────────────────────────────
+        LockCard {
+            id: calendarCard
+            styleTokens: root.styleTokens
+            objectName: "calendarCard"
+            z: root.movingWidget === "calendar" ? 10 : 0
+            readonly property point layoutPosition: root.positionFor("calendar", root.sideMargin + (root.showWeather ? weatherCard.width + 14 : 0), root.widgetsY, width, height)
+            x: layoutPosition.x
+            y: layoutPosition.y
+            LockLayoutHandle {
+                editor: root
+                widgetKey: "calendar"
+                label: "Calendar"
+            }
+            entrance: root.entrance
+            departure: root.departure
+            fade: root.chromeFade
+            stagger: 0.12
+            width: 164
+            height: 164
+            visible: root.showCalendar && opacity > 0.001
+            radius: root.widgetRadius
+            surfaceColor: root.surface
+            surfaceOpacity: root.cardAlpha
+
+            LockCalendar {
+                objectName: "monthCalendar"
+                anchors.fill: parent
+                anchors.margins: 14
+                anchors.topMargin: 15
+                now: root.now
+                ink: root.foreground
+                fontFamily: root.textFont
+            }
         }
 
         // ── Now playing ─────────────────────────────────────────────────
@@ -631,25 +941,25 @@ Item {
             styleTokens: root.styleTokens
             objectName: "musicCard"
             z: root.movingWidget === "music" ? 10 : 0
-            readonly property point layoutPosition: root.positionFor("music", (body.width - width) / 2, root.musicY, width, height)
+            readonly property point layoutPosition: root.positionFor("music", root.sideMargin, root.bottomLine - height, width, height)
             x: layoutPosition.x
             y: layoutPosition.y
             LockLayoutHandle {
                 editor: root
                 widgetKey: "music"
-                label: "Music player"
+                label: "Now playing"
             }
             entrance: root.entrance
             departure: root.departure
             fade: root.chromeFade
-            stagger: 0.12
+            stagger: 0.15
             readonly property bool showArt: root.option("showAlbumArt", true)
             readonly property bool showInfo: root.option("showTrackInfo", true)
-            readonly property real contentX: showArt ? 86 : 20
-            width: 440
-            height: 96
+            readonly property real contentX: showArt ? 76 : 18
+            width: 340
+            height: 146
             visible: root.option("showMusic", true) && opacity > 0.001
-            radius: Math.min(root.corner, 26)
+            radius: root.widgetRadius
             surfaceColor: root.surface
             surfaceOpacity: root.cardAlpha
 
@@ -657,9 +967,9 @@ Item {
                 id: coverFrame
                 x: 16
                 y: 16
-                width: 56
-                height: 56
-                radius: 12
+                width: 48
+                height: 48
+                radius: 10
                 color: Qt.rgba(1, 1, 1, 0.08)
                 visible: musicCard.showArt
                 Image {
@@ -667,7 +977,7 @@ Item {
                     anchors.fill: parent
                     source: musicCard.visible && musicCard.showArt ? root.albumArt : ""
                     asynchronous: true
-                    sourceSize: Qt.size(112, 112)
+                    sourceSize: Qt.size(96, 96)
                     fillMode: Image.PreserveAspectCrop
                     layer.enabled: true
                     layer.effect: MultiEffect {
@@ -678,17 +988,17 @@ Item {
                 Rectangle {
                     id: coverMask
                     anchors.fill: parent
-                    radius: 12
+                    radius: 10
                     visible: false
                     layer.enabled: true
                 }
                 LockGlyph {
                     anchors.centerIn: parent
-                    width: 24
-                    height: 24
+                    width: 22
+                    height: 22
                     name: "music"
                     ink: root.foreground
-                    opacity: 0.7
+                    opacity: 0.6
                     visible: cover.status !== Image.Ready
                 }
             }
@@ -696,12 +1006,12 @@ Item {
                 objectName: "trackInfo"
                 visible: musicCard.showInfo
                 x: musicCard.contentX
-                y: 20
-                width: musicControls.x - x - 12
-                spacing: 3
+                anchors.verticalCenter: coverFrame.verticalCenter
+                width: parent.width - x - 16
+                spacing: 2
                 Text {
                     width: parent.width
-                    text: root.trackTitle || "Nothing playing"
+                    text: root.trackTitle || "Not Playing"
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: root.foreground
@@ -715,78 +1025,21 @@ Item {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: root.foreground
-                    opacity: 0.62
+                    opacity: 0.6
                     font.family: root.textFont
                     font.pixelSize: 13
                 }
             }
-            Row {
-                id: musicControls
-                anchors.right: parent.right
-                anchors.rightMargin: 12
-                y: musicCard.showInfo ? 16 : 26
-                spacing: 2
-                LockAction {
-                    styleTokens: root.styleTokens
-                    glyph: "heart"
-                    transport: true
-                    text: root.favoriteHint
-                    selected: root.favorite
-                    visible: root.canFavorite || root.favorite
-                    enabled: root.canFavorite && (root.interactive || root.preview)
-                    onClicked: root.favoriteRequested()
-                }
-                LockAction {
-                    styleTokens: root.styleTokens
-                    glyph: "previous"
-                    transport: true
-                    text: "Previous track"
-                    enabled: root.canPrevious && (root.interactive || root.preview)
-                    onClicked: root.previousRequested()
-                }
-                LockAction {
-                    styleTokens: root.styleTokens
-                    glyph: root.playing ? "pause" : "play"
-                    text: root.playing ? "Pause" : "Play"
-                    transport: true
-                    enabled: root.canPlay && (root.interactive || root.preview)
-                    onClicked: root.playPauseRequested()
-                }
-                LockAction {
-                    styleTokens: root.styleTokens
-                    glyph: "next"
-                    transport: true
-                    text: "Next track"
-                    enabled: root.canNext && (root.interactive || root.preview)
-                    onClicked: root.nextRequested()
-                }
-            }
             Item {
-                x: musicCard.contentX
-                y: 70
-                width: parent.width - x - 20
-                height: 14
-                Text {
-                    id: elapsedText
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.elapsed
-                    color: root.foreground
-                    opacity: 0.55
-                    font.family: root.textFont
-                    font.pixelSize: 11
-                    font.features: {
-                        "tnum": 1
-                    }
-                }
+                x: 16
+                y: 76
+                width: parent.width - 32
+                height: 18
                 Rectangle {
-                    anchors.left: elapsedText.right
-                    anchors.leftMargin: 10
-                    anchors.right: durationText.left
-                    anchors.rightMargin: 10
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
                     height: 4
                     radius: 2
-                    color: Qt.rgba(1, 1, 1, 0.16)
+                    color: Qt.rgba(1, 1, 1, 0.18)
                     Rectangle {
                         width: Math.max(height, parent.width * Math.max(0, Math.min(1, root.progress)))
                         height: parent.height
@@ -801,17 +1054,71 @@ Item {
                     }
                 }
                 Text {
-                    id: durationText
+                    anchors.bottom: parent.bottom
+                    text: root.elapsed
+                    color: root.foreground
+                    opacity: 0.55
+                    font.family: root.textFont
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    font.features: {
+                        "tnum": 1
+                    }
+                }
+                Text {
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.bottom: parent.bottom
                     text: root.duration
                     color: root.foreground
                     opacity: 0.55
                     font.family: root.textFont
-                    font.pixelSize: 11
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
                     font.features: {
                         "tnum": 1
                     }
+                }
+            }
+            Row {
+                id: musicControls
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 100
+                spacing: 22
+                LockAction {
+                    styleTokens: root.styleTokens
+                    glyph: "previous"
+                    transport: true
+                    text: "Previous track"
+                    enabled: root.canPrevious && (root.interactive || root.preview)
+                    onClicked: root.previousRequested()
+                }
+                LockAction {
+                    styleTokens: root.styleTokens
+                    glyph: root.playing ? "pause" : "play"
+                    text: root.playing ? "Pause" : "Play"
+                    transport: true
+                    glyphSize: 24
+                    enabled: root.canPlay && (root.interactive || root.preview)
+                    onClicked: root.playPauseRequested()
+                }
+                LockAction {
+                    styleTokens: root.styleTokens
+                    glyph: "next"
+                    transport: true
+                    text: "Next track"
+                    enabled: root.canNext && (root.interactive || root.preview)
+                    onClicked: root.nextRequested()
+                }
+                LockAction {
+                    id: favoriteButton
+                    styleTokens: root.styleTokens
+                    glyph: "heart"
+                    transport: true
+                    text: root.favoriteHint
+                    selected: root.favorite
+                    visible: root.canFavorite || root.favorite
+                    enabled: root.canFavorite && (root.interactive || root.preview)
+                    onClicked: root.favoriteRequested()
                 }
             }
         }
@@ -822,7 +1129,7 @@ Item {
             styleTokens: root.styleTokens
             objectName: "profileCard"
             z: root.movingWidget === "profile" ? 10 : 0
-            readonly property point layoutPosition: root.positionFor("profile", (body.width - width) / 2, root.passwordY - 22 - height, width, height)
+            readonly property point layoutPosition: root.positionFor("profile", (body.width - width) / 2, root.passwordY - 18 - height, width, height)
             x: layoutPosition.x
             y: layoutPosition.y
             LockLayoutHandle {
@@ -833,49 +1140,47 @@ Item {
             entrance: root.entrance
             departure: root.departure
             fade: root.chromeFade
-            stagger: 0.16
-            width: 320
+            stagger: 0.18
+            width: 280
             height: Math.max(1, root.profileHeight)
             visible: root.profileHeight > 0 && opacity > 0.001
-            radius: root.corner
+            radius: 16
             surfaceOpacity: 0
 
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
+                spacing: 10
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     shadowEnabled: true
                     shadowColor: "#000000"
-                    shadowOpacity: 0.28
-                    shadowBlur: 0.8
-                    shadowVerticalOffset: 2
+                    shadowOpacity: 0.25
+                    shadowBlur: 0.7
+                    shadowVerticalOffset: 1
                 }
 
                 Rectangle {
                     id: avatarFrame
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 88
-                    height: 88
-                    radius: 44
+                    width: 64
+                    height: 64
+                    radius: 32
                     visible: root.showAvatar
-                    color: Qt.rgba(1, 1, 1, 0.14)
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.22)
+                    color: Qt.rgba(1, 1, 1, 0.16)
                     Text {
                         anchors.centerIn: parent
                         visible: avatar.status !== Image.Ready && text.length > 0
                         text: root.initials(root.displayName)
                         color: root.foreground
                         font.family: root.textFont
-                        font.pixelSize: 32
+                        font.pixelSize: 24
                         font.weight: Font.DemiBold
-                        font.letterSpacing: 1
+                        font.letterSpacing: 0.5
                     }
                     LockGlyph {
                         anchors.centerIn: parent
-                        width: 34
-                        height: 34
+                        width: 28
+                        height: 28
                         name: "user"
                         ink: root.foreground
                         visible: avatar.status !== Image.Ready && root.initials(root.displayName).length === 0
@@ -883,9 +1188,8 @@ Item {
                     Image {
                         id: avatar
                         anchors.fill: parent
-                        anchors.margins: 1
                         source: root.showAvatar ? root.imageUrl(root.option("avatarPath", "")) : ""
-                        sourceSize: Qt.size(176, 176)
+                        sourceSize: Qt.size(128, 128)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         visible: status === Image.Ready
@@ -905,8 +1209,8 @@ Item {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(implicitWidth, 320)
-                    height: 30
+                    width: Math.min(implicitWidth, 280)
+                    height: 24
                     visible: root.showName
                     text: root.displayName
                     textFormat: Text.PlainText
@@ -915,7 +1219,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     color: root.foreground
                     font.family: root.textFont
-                    font.pixelSize: 21
+                    font.pixelSize: 17
                     font.weight: Font.DemiBold
                 }
             }
@@ -938,17 +1242,18 @@ Item {
             entrance: root.entrance
             departure: root.departure
             fade: root.chromeFade
-            stagger: 0.2
+            stagger: 0.21
             // Never hide the field: invisible items drop keyboard focus, and typing must
             // reach it during the entrance animation and while the screen is idle.
             visible: true
-            width: 320
+            width: 268
             height: root.passwordHeight
             radius: height / 2
-            surfaceColor: root.surface
-            surfaceOpacity: root.cardAlpha
-            border.width: password.activeFocus || root.authError ? 1.5 : 1
-            outlineColor: root.authError ? root.errorColor : password.activeFocus ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.16)
+            surfaceColor: "#ffffff"
+            surfaceOpacity: 0.01
+            color: Qt.rgba(1, 1, 1, password.activeFocus ? 0.17 : 0.13)
+            border.width: root.authError ? 1.5 : 1
+            outlineColor: root.authError ? root.errorColor : Qt.rgba(1, 1, 1, password.activeFocus ? 0.2 : 0.1)
             Behavior on outlineColor {
                 ColorAnimation {
                     duration: 180
@@ -997,7 +1302,7 @@ Item {
             TextField {
                 id: password
                 objectName: "passwordInput"
-                x: 20
+                x: 18
                 width: (revealButton.visible ? revealButton.x : submitButton.x) - x - 4
                 height: parent.height
                 enabled: root.interactive && !root.unlocking && !root.busy && !root.retryBlocked && !root.preview
@@ -1007,11 +1312,11 @@ Item {
                 echoMode: root.responseVisible || root.revealPassword ? TextInput.Normal : TextInput.Password
                 passwordCharacter: "•"
                 passwordMaskDelay: 0
-                placeholderText: root.preview ? "Enter password" : root.prompt === "Password" ? "Enter password" : root.prompt
-                placeholderTextColor: Qt.rgba(1, 1, 1, 0.5)
+                placeholderText: root.preview ? "Enter Password" : root.prompt === "Password" ? "Enter Password" : root.prompt
+                placeholderTextColor: Qt.rgba(1, 1, 1, 0.55)
                 color: root.foreground
                 font.family: root.textFont
-                font.pixelSize: echoMode === TextInput.Password && text.length > 0 ? 18 : 15
+                font.pixelSize: echoMode === TextInput.Password && text.length > 0 ? 17 : 14
                 font.letterSpacing: echoMode === TextInput.Password && text.length > 0 ? 2 : 0
                 verticalAlignment: TextInput.AlignVCenter
                 selectionColor: Qt.alpha(root.accent, 0.35)
@@ -1046,9 +1351,9 @@ Item {
                 styleTokens: root.styleTokens
                 x: submitButton.x - width - 2
                 anchors.verticalCenter: parent.verticalCenter
-                width: 32
-                height: 32
-                glyphSize: 17
+                width: 28
+                height: 28
+                glyphSize: 16
                 glyph: root.revealPassword ? "eyeOff" : "eye"
                 text: root.revealPassword ? "Hide password" : "Show password"
                 visible: !root.responseVisible && password.text.length > 0
@@ -1063,15 +1368,17 @@ Item {
                 id: submitButton
                 objectName: "unlockButton"
                 styleTokens: root.styleTokens
-                x: parent.width - width - 7
+                x: parent.width - width - 6
                 anchors.verticalCenter: parent.verticalCenter
-                width: 32
-                height: 32
-                glyphSize: 16
+                width: 28
+                height: 28
+                glyphSize: 14
                 prominent: true
                 glyph: root.unlocking ? "check" : "arrow"
                 spinning: root.busy
                 text: "Unlock"
+                // Appears once there is something to submit, as on a Mac.
+                visible: root.busy || root.unlocking || password.text.length > 0 || root.preview
                 enabled: root.busy || (root.interactive && !root.unlocking && !root.preview && !root.retryBlocked && password.text.length > 0)
                 onClicked: root.submit()
             }
@@ -1080,8 +1387,8 @@ Item {
                 id: feedback
                 objectName: "passwordFeedback"
                 // Keep feedback visible when the input is dragged to the bottom edge.
-                readonly property bool below: body.y + (passwordCard.y + passwordCard.height + 14 + height) * body.scale <= root.height - 12
-                y: below ? passwordCard.height + 14 : -height - 14
+                readonly property bool below: body.y + (passwordCard.y + passwordCard.height + 12 + height) * body.scale <= root.height - 12
+                y: below ? passwordCard.height + 12 : -height - 12
                 width: parent.width
                 height: 20
                 readonly property string message: {
@@ -1119,9 +1426,9 @@ Item {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: root.authError ? root.errorColor : root.foreground
-                        opacity: root.authError ? 1 : 0.82
+                        opacity: root.authError ? 1 : 0.8
                         font.family: root.textFont
-                        font.pixelSize: 13
+                        font.pixelSize: 12
                         font.weight: Font.Medium
                     }
                 }
