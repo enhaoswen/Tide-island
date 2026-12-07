@@ -54,6 +54,21 @@ Item {
 
     readonly property bool isPlaying: activePlayer && activePlayer.playbackState === MprisPlaybackState.Playing
 
+    function seekToFraction(fraction) {
+        if (!activePlayer || !activePlayer.positionSupported) return;
+        // NOTE: intentionally NOT checking canSeek here - some players report canSeek=false
+        // but still accept SetPosition via playerctl.
+        let totalLength = Number(activePlayer.length) || 0;
+        if (totalLength <= 0 && activePlayer.metadata && activePlayer.metadata["mpris:length"])
+            totalLength = Number(activePlayer.metadata["mpris:length"]);
+        // metadata mpris:length is microseconds on D-Bus, Quickshell length/position are seconds
+        if (totalLength > 10000 && Number(activePlayer.length) <= 0)
+            totalLength = totalLength / 1000000;
+        if (totalLength <= 0) return;
+        const clamped = Math.max(0, Math.min(1, fraction));
+        activePlayer.position = clamped * totalLength;
+    }
+
     function visualizerLevel(index) {
         const phase = visualizerPhase + index * 0.78;
         const primary = (Math.sin(phase) + 1) * 0.5;
@@ -412,6 +427,32 @@ Item {
                                         duration: 500
                                         easing.type: Easing.OutCubic
                                     }
+                                }
+                            }
+
+                            MouseArea {
+                                id: seekArea
+                                anchors.fill: parent
+                                anchors.topMargin: -5
+                                anchors.bottomMargin: -5
+                                hoverEnabled: true
+                                preventStealing: true
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: (mouse) => {
+                                    root.controlPressed();
+                                    mouse.accepted = true;
+                                    root.seekToFraction(mouse.x / width);
+                                }
+                                onPositionChanged: (mouse) => {
+                                    if (pressed) {
+                                        root.controlPressed();
+                                        mouse.accepted = true;
+                                        root.seekToFraction(mouse.x / width);
+                                    }
+                                }
+                                onClicked: (mouse) => {
+                                    mouse.accepted = true;
+                                    root.seekToFraction(mouse.x / width);
                                 }
                             }
                         }
