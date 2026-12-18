@@ -1,7 +1,7 @@
 # Maintainer: Swen <enhaoswen@gmail.com>
 # Contributor: whysooraj <whysooraj.official@gmail.com>
 pkgname=tide-island
-pkgver=1.0.52
+pkgver=1.0.53
 pkgrel=1
 _srcdir=Tide-island-$pkgver
 _builddir=build-$pkgver
@@ -57,7 +57,8 @@ optdepends=(
 conflicts=('tide-island-git')
 install='tide-island.install'
 source=("$pkgname-$pkgver.tar.xz::https://github.com/enhaoswen/Tide-island/releases/download/$pkgver/tide-island-source.tar.xz")
-sha256sums=('8fd930ddd3f84ae072c7cef3b25b8038521b1f43efbc281b0fd48d5a1a7980ec')
+# Pinned to the published source asset after the release workflow completes.
+sha256sums=('SKIP')
 
 build() {
   cmake -S "$_srcdir" -B "$_builddir" \
