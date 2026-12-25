@@ -55,6 +55,7 @@ class UserConfigBackend final : public QObject {
     Q_PROPERTY(bool islandAutoHideEnabled READ islandAutoHideEnabled NOTIFY islandAutoHideEnabledChanged FINAL)
     Q_PROPERTY(int islandAutoHideDelayMs READ islandAutoHideDelayMs NOTIFY islandAutoHideDelayMsChanged FINAL)
     Q_PROPERTY(bool islandShowWorkspaceOnAutoHide READ islandShowWorkspaceOnAutoHide NOTIFY islandShowWorkspaceOnAutoHideChanged FINAL)
+    Q_PROPERTY(bool islandNotificationsEnabled READ islandNotificationsEnabled NOTIFY islandNotificationsEnabledChanged FINAL)
 
     Q_PROPERTY(int islandWidth READ islandWidth NOTIFY islandWidthChanged FINAL)
     Q_PROPERTY(int islandHeight READ islandHeight NOTIFY islandHeightChanged FINAL)
@@ -113,6 +114,7 @@ public:
     bool disableAutoExpandOnTrackChange() const;
     int hoverExpandAction() const;
     bool islandShowWorkspaceOnAutoHide() const;
+    bool islandNotificationsEnabled() const;
     bool islandAutoHideEnabled() const;
     int islandAutoHideDelayMs() const;
     int islandWidth() const;
@@ -173,6 +175,7 @@ signals:
     void dynamicIslandLeftSwipeItemsChanged();
     void disableAutoExpandOnTrackChangeChanged();
     void islandShowWorkspaceOnAutoHideChanged();
+    void islandNotificationsEnabledChanged();
     void hoverExpandActionChanged();
     void islandAutoHideEnabledChanged();
     void islandAutoHideDelayMsChanged();
@@ -233,6 +236,7 @@ private:
     QString m_dynamicIslandMiddleAction = QStringLiteral("toggleClipboard");
     QVariantList m_dynamicIslandLeftSwipeItems;
     bool m_islandShowWorkspaceOnAutoHide = true;
+    bool m_islandNotificationsEnabled = true;
     bool m_disableAutoExpandOnTrackChange = false;
     int m_hoverExpandAction = 1;
     bool m_islandAutoHideEnabled = true;

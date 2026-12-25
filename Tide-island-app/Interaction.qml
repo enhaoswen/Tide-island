@@ -172,6 +172,17 @@ PagePanel {
         revision += 1
     }
 
+    function islandNotificationsEnabled() {
+        revision
+        return boolValue("islandNotificationsEnabled", true)
+    }
+
+    function setIslandNotificationsEnabled(enabled) {
+        ConfigStore.setValue("islandNotificationsEnabled", enabled)
+        ConfigStore.save()
+        revision += 1
+    }
+
     Flickable {
         id: scroller
 
@@ -199,7 +210,7 @@ PagePanel {
             id: content
 
             width: scroller.width
-            height: playerPanel.y + playerPanel.height + 40
+            height: notificationsPanel.y + notificationsPanel.height + 40
 
             Text {
                 id: title
@@ -391,6 +402,52 @@ PagePanel {
                     }
                 }
             }
+
+            Text {
+                id: notificationsTitle
+
+                text: "Notifications"
+                anchors.top: playerPanel.bottom
+                anchors.topMargin: 34
+                anchors.left: parent.left
+                anchors.leftMargin: 32
+                anchors.right: parent.right
+                anchors.rightMargin: 40
+                color: Theme.textColor
+                font.family: Theme.titleFontFamily
+                font.pixelSize: 23
+            }
+
+            Rectangle {
+                id: notificationsPanel
+
+                color: Theme.cardBgColor
+                radius: 16
+                border.width: 1
+                border.color: Theme.splitLineColor
+                anchors.top: notificationsTitle.bottom
+                anchors.topMargin: 15
+                anchors.left: parent.left
+                anchors.leftMargin: 30
+                anchors.right: parent.right
+                anchors.rightMargin: 40
+                height: notificationsColumn.implicitHeight + 30
+
+                Column {
+                    id: notificationsColumn
+
+                    anchors.top: parent.top
+                    anchors.topMargin: 15
+                    anchors.left: parent.left
+                    anchors.leftMargin: 18
+                    anchors.right: parent.right
+                    anchors.rightMargin: 18
+
+                    NotificationsRow {
+                        width: parent.width
+                    }
+                }
+            }
         }
     }
 
@@ -525,6 +582,47 @@ PagePanel {
 
             onToggled: function(checked) {
                 root.setAutoExpandOnTrackChange(checked)
+            }
+        }
+    }
+
+    component NotificationsRow: Item {
+        id: row
+
+        height: 49
+
+        Text {
+            id: rowTitle
+
+            text: "Show Notifications"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            color: Theme.textColor
+            font.family: Theme.textFontFamily
+            font.pixelSize: 18
+        }
+
+        Text {
+            text: "Pop up app notifications; when off, they only go to history"
+            anchors.left: rowTitle.left
+            anchors.top: rowTitle.bottom
+            anchors.topMargin: 5
+            width: Math.max(80, parent.width - notificationsSwitch.width - 28)
+            color: Theme.subtleTextColor
+            elide: Text.ElideRight
+            font.family: Theme.textFontFamily
+            font.pixelSize: 14
+        }
+
+        StyledSwitch {
+            id: notificationsSwitch
+
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            checked: root.islandNotificationsEnabled()
+
+            onToggled: function(checked) {
+                root.setIslandNotificationsEnabled(checked)
             }
         }
     }
