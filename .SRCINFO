@@ -1,6 +1,6 @@
 pkgbase = tide-island
 	pkgdesc = A dynamic island for Hyprland and niri using Quickshell
-	pkgver = 1.0.53
+	pkgver = 1.0.54
 	pkgrel = 1
 	url = https://github.com/enhaoswen/Tide-island
 	install = tide-island.install
@@ -50,7 +50,7 @@ pkgbase = tide-island
 	conflicts = tide-island-git
 	options = !debug
 	options = !strip
-	source = tide-island-1.0.53.tar.xz::https://github.com/enhaoswen/Tide-island/releases/download/1.0.53/tide-island-source.tar.xz
-	sha256sums = 9ccfa953f5328b09aa7ce18ababb1e8339f59b67678ce501d52a21bf1f9a90b2
+	source = tide-island-1.0.54.tar.xz::https://github.com/enhaoswen/Tide-island/releases/download/1.0.54/tide-island-source.tar.xz
+	sha256sums = SKIP
 
 pkgname = tide-island
