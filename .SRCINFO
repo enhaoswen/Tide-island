@@ -51,6 +51,6 @@ pkgbase = tide-island
 	options = !debug
 	options = !strip
 	source = tide-island-1.0.54.tar.xz::https://github.com/enhaoswen/Tide-island/releases/download/1.0.54/tide-island-source.tar.xz
-	sha256sums = SKIP
+	sha256sums = 24b4f4b0e7f6ce1351a5e0c243b870092285529f5bbf0e16e092ed37e4093991
 
 pkgname = tide-island

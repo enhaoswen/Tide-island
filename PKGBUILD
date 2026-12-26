@@ -57,8 +57,7 @@ optdepends=(
 conflicts=('tide-island-git')
 install='tide-island.install'
 source=("$pkgname-$pkgver.tar.xz::https://github.com/enhaoswen/Tide-island/releases/download/$pkgver/tide-island-source.tar.xz")
-# Pinned to the published source asset after the release workflow completes.
-sha256sums=('SKIP')
+sha256sums=('24b4f4b0e7f6ce1351a5e0c243b870092285529f5bbf0e16e092ed37e4093991')
 
 build() {
   cmake -S "$_srcdir" -B "$_builddir" \
