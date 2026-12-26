@@ -315,7 +315,7 @@ PanelWindow {
     property real autoHideProgress: autoHideTargetVisible ? 1 : 0
     readonly property bool exclusiveZoneTargetActive: (!autoHideEnabled && autoHideTargetVisible)
         || (autoHideRevealSource === "edge" && autoHideTargetVisible)
-        || islandContainer.notificationLayerVisible
+        || (userConfig.islandNotificationsEnabled && islandContainer.notificationLayerVisible)
     property real exclusiveZoneProgress: exclusiveZoneTargetActive ? 1 : 0
     readonly property real autoHideRevealWidth: Math.min(root.width, Math.max(userConfig.islandWidth + 120, 240))
     readonly property real autoHideRevealHeight: autoHideEnabled ? 10 : 0
@@ -637,6 +637,10 @@ PanelWindow {
 
     function showNotification(appName, summary, body) {
         islandContainer.showNotificationCapsule(appName, summary, body);
+    }
+
+    function recordNotification(appName, summary, body) {
+        islandContainer.recordNotification(islandContainer.normalizedNotification(appName, summary, body));
     }
 
     function showClockWindow() {
@@ -1784,37 +1788,42 @@ PanelWindow {
             restartAutoHideTimer();
         }
 
+        function normalizedNotification(appName, summary, body) {
+            const cleanedAppName = cleanNotificationText(appName);
+            const cleanedSummary = cleanNotificationText(summary);
+            const cleanedBody = cleanNotificationText(body);
+
+            return {
+                appName: cleanedAppName !== "" ? cleanedAppName : "Notification",
+                summary: cleanedSummary !== ""
+                    ? cleanedSummary
+                    : (cleanedBody !== "" ? cleanedBody : "New notification"),
+                body: cleanedSummary !== "" ? cleanedBody : "",
+                timestamp: new Date()
+            };
+        }
+
+        function recordNotification(notification) {
+            notificationHistoryModel.insert(0, notification);
+            if (notificationHistoryModel.count > 50)
+                notificationHistoryModel.remove(50, notificationHistoryModel.count - 50);
+        }
+
         function showNotificationCapsule(appName, summary, body) {
             if (root.overviewVisible || islandState === "control_center"
                     || islandState === "expanded" || islandState === "file_shelf") return;
 
-            const cleanedAppName = cleanNotificationText(appName);
-            const cleanedSummary = cleanNotificationText(summary);
-            const cleanedBody = cleanNotificationText(body);
-            const resolvedSummary = cleanedSummary !== ""
-                ? cleanedSummary
-                : (cleanedBody !== "" ? cleanedBody : "New notification");
+            const notification = normalizedNotification(appName, summary, body);
 
             abortSideTransientMode();
             clearTransientCapsule();
-            notificationAppName = cleanedAppName !== "" ? cleanedAppName : "Notification";
-            notificationSummary = resolvedSummary;
-            notificationBody = cleanedSummary !== "" ? cleanedBody : "";
+            notificationAppName = notification.appName;
+            notificationSummary = notification.summary;
+            notificationBody = notification.body;
             notificationExpanded = false;
             islandState = "notification";
             restartAutoHideTimer(notificationAutoHideInterval);
-            // Store in notification history
-                if (notificationHistoryModel) {
-                    notificationHistoryModel.insert(0, {
-                        appName: cleanedAppName !== "" ? cleanedAppName : "Notification",
-                        summary: resolvedSummary,
-                        body: cleanedSummary !== "" ? cleanedBody : "",
-                        timestamp: new Date()
-                    });
-                    if (notificationHistoryModel.count > 50)
-                        notificationHistoryModel.remove(50, notificationHistoryModel.count - 50);
-                }
-
+            recordNotification(notification);
         }
 
         function toggleNotificationExpansionIfNeeded() {

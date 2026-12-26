@@ -64,6 +64,16 @@ Scope {
         });
     }
 
+    function recordNotificationAll(appName, summary, body) {
+        if (focusEnabled)
+            return;
+
+        shellRoot.forEachWindow((window) => {
+            if (window && window.recordNotification)
+                window.recordNotification(appName, summary, body);
+        });
+    }
+
     function anyOverviewOpen() {
         if (CompositorBackend.compositor === "niri")
             return false;
@@ -428,7 +438,10 @@ Scope {
         target: SystemServices
 
         function onNotificationReceived(appName, summary, body) {
-            shellRoot.showNotificationAll(appName, summary, body);
+            if (shellRoot.userConfig.islandNotificationsEnabled)
+                shellRoot.showNotificationAll(appName, summary, body);
+            else
+                shellRoot.recordNotificationAll(appName, summary, body);
         }
     }
 
